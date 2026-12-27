@@ -1,0 +1,37 @@
+# 스케줄 페이지용 안원잘부 영상 목록(제목 · 게시 시각만 — 조회수 없음): 하루 한 번, awj 브랜치의 awj.json (12/28)
+#   GitHub 예약은 늦거나 빠질 수 있어 두 번 — 바뀐 것이 없으면 아무것도 올리지 않는다. 원본: 비공개 저장소 site/tools/sched-awj.yml
+name: 스케줄 영상 목록
+on:
+  schedule:
+    - cron: '12 15 * * *'
+    - cron: '52 17 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sched-awj
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: site
+          sparse-checkout: collector
+          persist-credentials: false
+      - name: 목록 받기 · 올리기
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          TOKEN: ${{ github.token }}
+        run: |
+          R="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone -q --single-branch -b awj "$R" store 2>/dev/null || { git init -q -b awj store; git -C store remote add origin "$R"; }
+          node site/collector/awj.js store/awj.json
+          cd store
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add awj.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "스케줄 영상 목록 $(TZ=Asia/Seoul date +'%Y-%m-%d') KST"
+          git push -q origin awj
